@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from './entities/user.entity';
 
@@ -44,6 +45,15 @@ export class UsersController {
       role: user.role,
       isActive: user.isActive,
     };
+  }
+
+  @Patch(':id/reset-password')
+  async resetPassword(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ResetPasswordDto,
+  ) {
+    const user = await this.usersService.resetPassword(id, dto.newPassword);
+    return { id: user.id, email: user.email };
   }
 
   @Patch(':id/toggle-active')

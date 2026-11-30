@@ -17,10 +17,38 @@ import {
   Lock,
   Unlock,
   RefreshCw,
+  KeyRound,
+  Eye as EyeIcon,
+  EyeOff,
+  X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
+
+// Strong password that satisfies the backend policy (upper, lower, number,
+// special, length). Used when an admin resets a user's password and must hand
+// it over manually (no SMTP configured).
+function generatePassword(): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnpqrstuvwxyz';
+  const nums = '23456789';
+  const special = '!@#$%^&*';
+  const all = upper + lower + nums + special;
+  const rand = (max: number) => {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    return buf[0] % max;
+  };
+  const pick = (s: string) => s[rand(s.length)];
+  const chars = [pick(upper), pick(lower), pick(nums), pick(special)];
+  for (let i = 0; i < 8; i++) chars.push(pick(all));
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = rand(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('');
+}
 
 interface User {
   id: string;
@@ -51,6 +79,48 @@ export default function UsersPage() {
   const [inviteError, setInviteError] = useState('');
   const [copiedLink, setCopiedLink] = useState<string | null>(null);
   const [lastInviteUrl, setLastInviteUrl] = useState<string | null>(null);
+
+  // Admin password reset
+  const [resetTarget, setResetTarget] = useState<User | null>(null);
+  const [resetPwd, setResetPwd] = useState('');
+  const [showPwd, setShowPwd] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState('');
+  const [resetDone, setResetDone] = useState(false);
+  const [pwdCopied, setPwdCopied] = useState(false);
+
+  const openReset = (u: User) => {
+    setResetTarget(u);
+    setResetPwd('');
+    setShowPwd(false);
+    setResetError('');
+    setResetDone(false);
+    setPwdCopied(false);
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetTarget) return;
+    setResetError('');
+    setResetting(true);
+    try {
+      const res = await fetch(`${API_URL}/users/${resetTarget.id}/reset-password`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ newPassword: resetPwd }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(Array.isArray(data.message) ? data.message[0] : data.message || 'Failed to reset password');
+      }
+      setResetDone(true);
+    } catch (err) {
+      setResetError(err instanceof Error ? err.message : 'Failed to reset password');
+    } finally {
+      setResetting(false);
+    }
+  };
 
   const fetchData = useCallback(async () => {
     setIsLoading(true);
@@ -367,6 +437,13 @@ export default function UsersPage() {
                     {user.id !== currentUser?.id ? (
                       <>
                         <button
+                          onClick={() => openReset(user)}
+                          className="p-2 text-white/40 hover:text-cyan-400 hover:bg-cyan-500/10 rounded-lg transition-all"
+                          title="Reset password"
+                        >
+                          <KeyRound className="h-4 w-4" />
+                        </button>
+                        <button
                           onClick={() => handleToggleActive(user.id)}
                           className={cn(
                             'p-2 rounded-lg transition-all',
@@ -487,6 +564,126 @@ export default function UsersPage() {
           )}
         </div>
       </div>
+
+      {/* Reset password modal */}
+      {resetTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => !resetting && setResetTarget(null)}
+        >
+          <div
+            className="glass-card w-full max-w-md rounded-2xl p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-5">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500/20 to-cyan-600/10 border border-cyan-500/20 flex items-center justify-center">
+                  <KeyRound className="w-5 h-5 text-cyan-400" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-lg font-semibold">Reset Password</h2>
+                  <p className="text-xs text-white/40 truncate">{resetTarget.email}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => !resetting && setResetTarget(null)}
+                className="p-2 text-white/40 hover:text-white hover:bg-white/10 rounded-lg transition-all"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {resetDone ? (
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 text-emerald-400 text-sm">
+                  <Check className="h-4 w-4" />
+                  Password updated. Share it with the user — no email is sent.
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={resetPwd}
+                    readOnly
+                    className="flex-1 px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-sm text-white/80 font-mono"
+                  />
+                  <button
+                    onClick={() => {
+                      navigator.clipboard.writeText(resetPwd);
+                      setPwdCopied(true);
+                      setTimeout(() => setPwdCopied(false), 2000);
+                    }}
+                    className="p-2 text-white/40 hover:text-cyan-400 hover:bg-white/5 rounded-lg transition-all"
+                    title="Copy password"
+                  >
+                    {pwdCopied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+                  </button>
+                </div>
+                <button
+                  onClick={() => setResetTarget(null)}
+                  className="btn-gradient w-full py-2.5 text-white font-medium rounded-xl"
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleResetPassword} className="space-y-4">
+                <div>
+                  <label className="block text-sm text-white/60 mb-1.5">New password</label>
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1">
+                      <input
+                        type={showPwd ? 'text' : 'password'}
+                        value={resetPwd}
+                        onChange={(e) => setResetPwd(e.target.value)}
+                        placeholder="Enter or generate a password"
+                        required
+                        autoComplete="new-password"
+                        className="w-full px-3 py-2.5 pr-10 bg-white/5 border border-white/10 rounded-xl text-white placeholder-white/30 font-mono text-sm focus:outline-none focus:border-violet-500/50"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPwd((v) => !v)}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-white/40 hover:text-white"
+                      >
+                        {showPwd ? <EyeOff className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetPwd(generatePassword());
+                        setShowPwd(true);
+                      }}
+                      className="px-3 py-2.5 text-sm bg-white/5 border border-white/10 rounded-xl text-white/70 hover:text-white hover:bg-white/10 transition-all whitespace-nowrap"
+                    >
+                      Generate
+                    </button>
+                  </div>
+                  <p className="mt-1.5 text-xs text-white/30">
+                    Min 8 chars with uppercase, lowercase, number, and special character.
+                  </p>
+                </div>
+
+                {resetError && (
+                  <div className="flex items-center gap-2 text-red-400 text-sm">
+                    <AlertCircle className="h-4 w-4 flex-shrink-0" />
+                    {resetError}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={resetting || !resetPwd}
+                  className="btn-gradient w-full py-2.5 text-white font-medium rounded-xl flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {resetting ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
+                  Set new password
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

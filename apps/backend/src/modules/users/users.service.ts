@@ -62,6 +62,12 @@ export class UsersService {
     return this.userRepository.save(user);
   }
 
+  async resetPassword(id: string, newPassword: string): Promise<User> {
+    const user = await this.findOne(id);
+    user.password = await bcrypt.hash(newPassword, 10);
+    return this.userRepository.save(user);
+  }
+
   async remove(id: string): Promise<void> {
     const user = await this.findOne(id);
     await this.userRepository.remove(user);
