@@ -38,8 +38,9 @@ export class AlertsService {
     return this.thresholdRepository.save(threshold);
   }
 
-  async findAllThresholds(): Promise<(AlertThreshold & { lastTriggeredAt: Date | null })[]> {
+  async findAllThresholds(userId: string): Promise<(AlertThreshold & { lastTriggeredAt: Date | null })[]> {
     const thresholds = await this.thresholdRepository.find({
+      where: { userId },
       relations: ['user'],
       order: { createdAt: 'DESC' },
     });
@@ -68,25 +69,28 @@ export class AlertsService {
     });
   }
 
-  async findThreshold(id: string): Promise<AlertThreshold> {
+  // When userId is given, a threshold owned by someone else is reported as
+  // not-found (not forbidden) so one owner can't probe for another's rules.
+  // The scheduler calls this without a userId to evaluate every rule.
+  async findThreshold(id: string, userId?: string): Promise<AlertThreshold> {
     const threshold = await this.thresholdRepository.findOne({
       where: { id },
       relations: ['user'],
     });
-    if (!threshold) {
+    if (!threshold || (userId && threshold.userId !== userId)) {
       throw new NotFoundException('Threshold not found');
     }
     return threshold;
   }
 
-  async updateThreshold(id: string, dto: UpdateThresholdDto): Promise<AlertThreshold> {
-    const threshold = await this.findThreshold(id);
+  async updateThreshold(id: string, dto: UpdateThresholdDto, userId?: string): Promise<AlertThreshold> {
+    const threshold = await this.findThreshold(id, userId);
     Object.assign(threshold, dto);
     return this.thresholdRepository.save(threshold);
   }
 
-  async removeThreshold(id: string): Promise<void> {
-    const threshold = await this.findThreshold(id);
+  async removeThreshold(id: string, userId?: string): Promise<void> {
+    const threshold = await this.findThreshold(id, userId);
     await this.thresholdRepository.remove(threshold);
   }
 
@@ -122,10 +126,11 @@ export class AlertsService {
     return this.logRepository.save(log);
   }
 
-  async findRecentLogs(page = 1, limit = 10): Promise<{ data: AlertLog[]; total: number; page: number; limit: number; totalPages: number }> {
+  async findRecentLogs(page = 1, limit = 10, userId?: string): Promise<{ data: AlertLog[]; total: number; page: number; limit: number; totalPages: number }> {
     const skip = (page - 1) * limit;
 
     const [data, total] = await this.logRepository.findAndCount({
+      where: userId ? { alertThreshold: { userId } } : {},
       relations: ['alertThreshold'],
       order: { triggeredAt: 'DESC' },
       skip,
@@ -141,7 +146,8 @@ export class AlertsService {
     };
   }
 
-  async findLogsByThreshold(thresholdId: string): Promise<AlertLog[]> {
+  async findLogsByThreshold(thresholdId: string, userId?: string): Promise<AlertLog[]> {
+    await this.findThreshold(thresholdId, userId); // 404 unless caller owns it
     return this.logRepository.find({
       where: { alertThresholdId: thresholdId },
       order: { triggeredAt: 'DESC' },

@@ -32,13 +32,13 @@ export class AlertsController {
   }
 
   @Get('thresholds')
-  findAllThresholds() {
-    return this.alertsService.findAllThresholds();
+  findAllThresholds(@CurrentUser() user: User) {
+    return this.alertsService.findAllThresholds(user.id);
   }
 
   @Get('thresholds/:id')
-  findThreshold(@Param('id', ParseUUIDPipe) id: string) {
-    return this.alertsService.findThreshold(id);
+  findThreshold(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: User) {
+    return this.alertsService.findThreshold(id, user.id);
   }
 
   @Patch('thresholds/:id')
@@ -46,14 +46,15 @@ export class AlertsController {
   updateThreshold(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateThresholdDto,
+    @CurrentUser() user: User,
   ) {
-    return this.alertsService.updateThreshold(id, dto);
+    return this.alertsService.updateThreshold(id, dto, user.id);
   }
 
   @Delete('thresholds/:id')
   @Roles(UserRole.ADMIN)
-  removeThreshold(@Param('id', ParseUUIDPipe) id: string) {
-    return this.alertsService.removeThreshold(id);
+  removeThreshold(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: User) {
+    return this.alertsService.removeThreshold(id, user.id);
   }
 
   // Crash status
@@ -65,16 +66,17 @@ export class AlertsController {
   // Logs
   @Get('logs')
   findRecentLogs(
+    @CurrentUser() user: User,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
     const pageNum = page ? parseInt(page, 10) : 1;
     const limitNum = limit ? parseInt(limit, 10) : 10;
-    return this.alertsService.findRecentLogs(pageNum, limitNum);
+    return this.alertsService.findRecentLogs(pageNum, limitNum, user.id);
   }
 
   @Get('logs/threshold/:id')
-  findLogsByThreshold(@Param('id', ParseUUIDPipe) id: string) {
-    return this.alertsService.findLogsByThreshold(id);
+  findLogsByThreshold(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: User) {
+    return this.alertsService.findLogsByThreshold(id, user.id);
   }
 }
