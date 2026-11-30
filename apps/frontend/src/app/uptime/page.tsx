@@ -65,17 +65,6 @@ function formatInterval(seconds: number): string {
   return `${Math.round(seconds / 60)}m`;
 }
 
-function formatUptime(value: number | null): string {
-  return value === null ? '—' : `${value}%`;
-}
-
-function uptimeColor(value: number | null): string {
-  if (value === null) return 'text-white/30';
-  if (value >= 99.5) return 'text-emerald-400';
-  if (value >= 95) return 'text-amber-400';
-  return 'text-red-400';
-}
-
 function segColor(value: number | null): string {
   if (value === null) return 'bg-white/10';
   if (value >= 99.5) return 'bg-emerald-500/80';
@@ -100,33 +89,20 @@ function StatusBar({ segments }: { segments: { key: string; uptime: number | nul
   );
 }
 
-// 24h bar chart with an hourly time axis — uniform-height bars coloured by uptime.
+// 24h bar chart — uniform-height bars coloured by uptime; detail on hover.
 function HourlyChart({ points }: { points: { start: string; uptime: number | null }[] }) {
   if (points.length === 0) {
     return <div className="h-7 rounded-md bg-white/5" />;
   }
-  const fmtTime = (s: string) =>
-    new Date(s).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-  const ticks = [0, Math.floor(points.length / 4), Math.floor(points.length / 2), Math.floor((points.length * 3) / 4)];
   return (
-    <div>
-      <div className="flex items-stretch gap-[2px] h-7">
-        {points.map((p) => (
-          <span
-            key={p.start}
-            title={`${new Date(p.start).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit' })} — ${p.uptime === null ? 'no data' : `${p.uptime}% up`}`}
-            className={cn('flex-1 rounded-[2px] transition-colors', segColor(p.uptime))}
-          />
-        ))}
-      </div>
-      <div className="relative mt-1 h-3 text-[10px] text-white/30 select-none">
-        {ticks.map((i) => (
-          <span key={i} className="absolute -translate-x-1/2 first:translate-x-0" style={{ left: `${((i + 0.5) / points.length) * 100}%` }}>
-            {fmtTime(points[i].start)}
-          </span>
-        ))}
-        <span className="absolute right-0">now</span>
-      </div>
+    <div className="flex items-stretch gap-[2px] h-7">
+      {points.map((p) => (
+        <span
+          key={p.start}
+          title={`${new Date(p.start).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit' })} — ${p.uptime === null ? 'no data' : `${p.uptime}% up`}`}
+          className={cn('flex-1 rounded-[2px] transition-colors', segColor(p.uptime))}
+        />
+      ))}
     </div>
   );
 }
@@ -363,13 +339,6 @@ export default function UptimePage() {
 
                 {/* Uptime windows + status bars */}
                 <div className="space-y-1.5 min-w-0">
-                  <div className="flex items-center gap-2 text-xs font-medium">
-                    <span className={uptimeColor(monitor.uptime24h)} title="Last 24 hours">{formatUptime(monitor.uptime24h)}</span>
-                    <span className="text-white/20">/</span>
-                    <span className={uptimeColor(monitor.uptime7d)} title="Last 7 days">{formatUptime(monitor.uptime7d)}</span>
-                    <span className="text-white/20">/</span>
-                    <span className={uptimeColor(monitor.uptime30d)} title="Last 30 days">{formatUptime(monitor.uptime30d)}</span>
-                  </div>
                   <HourlyChart points={monitor.hourly ?? []} />
                   <div className="flex items-center gap-2">
                     <span className="text-[10px] text-white/30 w-5 shrink-0">7d</span>
