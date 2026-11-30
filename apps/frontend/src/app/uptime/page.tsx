@@ -72,20 +72,55 @@ function segColor(value: number | null): string {
   return 'bg-red-500/80';
 }
 
+// Coloured bars with a real on-hover tooltip (native `title` is too slow/hidden
+// to notice). barClass sets each bar's height.
+function HoverBars({
+  segments,
+  barClass,
+}: {
+  segments: { key: string; uptime: number | null; label: string }[];
+  barClass: string;
+}) {
+  const [hover, setHover] = useState<number | null>(null);
+  const n = segments.length;
+  const leftPct = hover === null ? 0 : ((hover + 0.5) / n) * 100;
+  const align = leftPct < 15 ? 'translate-x-0' : leftPct > 85 ? '-translate-x-full' : '-translate-x-1/2';
+  return (
+    <div className="relative">
+      <div className="flex items-stretch gap-[2px]">
+        {segments.map((s, i) => (
+          <span
+            key={s.key}
+            onMouseEnter={() => setHover(i)}
+            onMouseLeave={() => setHover((h) => (h === i ? null : h))}
+            className={cn('flex-1 rounded-[2px] transition-colors cursor-pointer', barClass, segColor(s.uptime))}
+          />
+        ))}
+      </div>
+      {hover !== null && (
+        <div
+          className={cn(
+            'pointer-events-none absolute bottom-full z-20 mb-1.5 whitespace-nowrap rounded-md border border-white/10 bg-neutral-900 px-2 py-1 text-[11px] text-white/80 shadow-lg',
+            align,
+          )}
+          style={{ left: `${leftPct}%` }}
+        >
+          {segments[hover].label}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function StatusBar({ segments }: { segments: { key: string; uptime: number | null; title: string }[] }) {
   if (segments.length === 0) {
     return <div className="h-2.5 rounded-sm bg-white/5" />;
   }
   return (
-    <div className="flex items-center gap-[2px]">
-      {segments.map((s) => (
-        <span
-          key={s.key}
-          title={s.title}
-          className={cn('h-2.5 flex-1 rounded-[2px] transition-colors', segColor(s.uptime))}
-        />
-      ))}
-    </div>
+    <HoverBars
+      barClass="h-2.5"
+      segments={segments.map((s) => ({ key: s.key, uptime: s.uptime, label: s.title }))}
+    />
   );
 }
 
@@ -95,15 +130,14 @@ function HourlyChart({ points }: { points: { start: string; uptime: number | nul
     return <div className="h-7 rounded-md bg-white/5" />;
   }
   return (
-    <div className="flex items-stretch gap-[2px] h-7">
-      {points.map((p) => (
-        <span
-          key={p.start}
-          title={`${new Date(p.start).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit' })} — ${p.uptime === null ? 'no data' : `${p.uptime}% up`}`}
-          className={cn('flex-1 rounded-[2px] transition-colors', segColor(p.uptime))}
-        />
-      ))}
-    </div>
+    <HoverBars
+      barClass="h-7"
+      segments={points.map((p) => ({
+        key: p.start,
+        uptime: p.uptime,
+        label: `${new Date(p.start).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit' })} — ${p.uptime === null ? 'no data' : `${p.uptime}% up`}`,
+      }))}
+    />
   );
 }
 
