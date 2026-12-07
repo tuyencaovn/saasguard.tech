@@ -15,7 +15,6 @@ interface MetricsDataPoint {
   timestamp: number;
   cpu: number;
   ram: number;
-  disk: number;
 }
 
 type TimeRange = '15m' | '1h' | '6h' | '24h' | '7d' | '30d' | '90d' | '1y';
@@ -164,14 +163,6 @@ export function PerformanceChart({ data, timeRange }: PerformanceChartProps) {
             strokeWidth={2}
             dot={false}
             activeDot={{ r: 4, fill: '#06b6d4' }}
-          />
-          <Line
-            type="linear"
-            dataKey="disk"
-            stroke="#f59e0b"
-            strokeWidth={2}
-            dot={false}
-            activeDot={{ r: 4, fill: '#f59e0b' }}
           />
         </LineChart>
       </ResponsiveContainer>

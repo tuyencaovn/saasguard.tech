@@ -18,7 +18,6 @@ interface MetricsDataPoint {
   timestamp: number;
   cpu: number;
   ram: number;
-  disk: number;
 }
 
 interface NetworkDataPoint {
@@ -100,11 +99,10 @@ async function fetchMetricsHistory(minutes: number): Promise<{ metrics: MetricsD
     const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || '/api'}/metrics/history?minutes=${minutes}`);
     if (!res.ok) return { metrics: [], network: [], linkSpeed: [] };
     const data = await res.json();
-    const metrics = data.map((item: { timestamp: string; cpuPercent: number; ramPercent: number; diskPercent: number }) => ({
+    const metrics = data.map((item: { timestamp: string; cpuPercent: number; ramPercent: number }) => ({
       timestamp: new Date(item.timestamp).getTime(),
       cpu: Number(item.cpuPercent),
       ram: Number(item.ramPercent),
-      disk: Number(item.diskPercent),
     }));
     const network = data.map((item: { timestamp: string; networkRx?: number; networkTx?: number }) => ({
       timestamp: new Date(item.timestamp).getTime(),
@@ -122,7 +120,7 @@ async function fetchMetricsHistory(minutes: number): Promise<{ metrics: MetricsD
 }
 
 // Fetch aggregated history (long ranges). Backend returns hourly buckets up to
-// 30 days and daily buckets beyond that. CPU/RAM/Disk use the per-bucket peak
+// 30 days and daily buckets beyond that. CPU/RAM use the per-bucket peak
 // (max) so spikes stay visible and line up with threshold alerts, which fire on
 // instantaneous peaks; network keeps the average since it isn't alerted on.
 async function fetchAggregatedHistory(days: number): Promise<{ metrics: MetricsDataPoint[]; network: NetworkDataPoint[]; linkSpeed: LinkSpeedDataPoint[] }> {
@@ -130,11 +128,10 @@ async function fetchAggregatedHistory(days: number): Promise<{ metrics: MetricsD
     const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || '/api'}/metrics/history/aggregated?days=${days}`);
     if (!res.ok) return { metrics: [], network: [], linkSpeed: [] };
     const data = await res.json();
-    const metrics = data.map((item: { bucket: string; cpuMax: number; ramMax: number; diskMax: number }) => ({
+    const metrics = data.map((item: { bucket: string; cpuMax: number; ramMax: number }) => ({
       timestamp: new Date(item.bucket).getTime(),
       cpu: Number(item.cpuMax),
       ram: Number(item.ramMax),
-      disk: Number(item.diskMax),
     }));
     const network = data.map((item: { bucket: string; networkRxAvg?: number; networkTxAvg?: number }) => ({
       timestamp: new Date(item.bucket).getTime(),
@@ -159,7 +156,7 @@ export default function DashboardPage() {
   const lastTimestampRef = useRef<string | null>(null);
   const historyLoadedRef = useRef<TimeRange | null>(null);
   // Track peak values between chart sample intervals to capture brief spikes
-  const peakMetricsRef = useRef<{ cpu: number; ram: number; disk: number }>({ cpu: 0, ram: 0, disk: 0 });
+  const peakMetricsRef = useRef<{ cpu: number; ram: number }>({ cpu: 0, ram: 0 });
   const peakNetworkRef = useRef<{ rx: number; tx: number }>({ rx: 0, tx: 0 });
 
   // Load history from API on mount and when time range changes
@@ -174,7 +171,7 @@ export default function DashboardPage() {
       // Raw ranges come back at 1 point/minute; downsample to the view's point
       // budget (peak per bucket) so the full range stays on screen and spikes show.
       if (config.source === 'raw') {
-        metricsData = downsampleByMax(metricsData, config.maxPoints, ['cpu', 'ram', 'disk']);
+        metricsData = downsampleByMax(metricsData, config.maxPoints, ['cpu', 'ram']);
         networkData = downsampleByMax(networkData, config.maxPoints, ['rx', 'tx']);
         linkSpeedData = downsampleByMax(linkSpeedData, config.maxPoints, ['speed']);
       }
@@ -199,7 +196,6 @@ export default function DashboardPage() {
 
       const currentCpu = metrics.cpu.usage;
       const currentRam = metrics.ram.usagePercent;
-      const currentDisk = metrics.disk[0]?.usagePercent ?? 0;
       const currentRx = metrics.network?.rx ?? 0;
       const currentTx = metrics.network?.tx ?? 0;
 
@@ -207,7 +203,6 @@ export default function DashboardPage() {
       peakMetricsRef.current = {
         cpu: Math.max(peakMetricsRef.current.cpu, currentCpu),
         ram: Math.max(peakMetricsRef.current.ram, currentRam),
-        disk: Math.max(peakMetricsRef.current.disk, currentDisk),
       };
       peakNetworkRef.current = {
         rx: Math.max(peakNetworkRef.current.rx, currentRx),
@@ -225,11 +220,10 @@ export default function DashboardPage() {
           timestamp: now,
           cpu: peakMetricsRef.current.cpu,
           ram: peakMetricsRef.current.ram,
-          disk: peakMetricsRef.current.disk,
         };
 
         // Reset peaks after sampling
-        peakMetricsRef.current = { cpu: currentCpu, ram: currentRam, disk: currentDisk };
+        peakMetricsRef.current = { cpu: currentCpu, ram: currentRam };
 
         const cutoffTime = now - rangeMinutes * 60 * 1000;
         const filtered = prev.filter((p) => p.timestamp >= cutoffTime);
@@ -429,10 +423,6 @@ export default function DashboardPage() {
                     <div className="flex items-center gap-2">
                       <span className="w-3 h-3 rounded-full bg-cyan-500" />
                       <span className="text-white/60">RAM</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="w-3 h-3 rounded-full bg-amber-500" />
-                      <span className="text-white/60">Disk</span>
                     </div>
                   </div>
                 </div>
