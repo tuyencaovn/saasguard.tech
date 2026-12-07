@@ -33,7 +33,7 @@ export interface UptimeStats {
   uptime30d: number | null;
 }
 
-// Per-slot uptime % (null = no data) for the status bars: 24 hourly + 7 daily.
+// Per-slot uptime % (null = no data) for the status bars: 24 hourly + 30 daily.
 export interface UptimeSeries {
   hourly: { start: string; uptime: number | null }[];
   daily: { date: string; uptime: number | null }[];
@@ -42,7 +42,7 @@ export interface UptimeSeries {
 export type MonitorWithStats = UptimeMonitor & UptimeStats & UptimeSeries;
 
 const HOURLY_SLOTS = 24;
-const DAILY_SLOTS = 7;
+const DAILY_SLOTS = 30;
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
@@ -278,7 +278,7 @@ export class UptimeService {
   }
 
   /**
-   * Build the last-24-hour (hourly) and last-7-day (daily) uptime series for the
+   * Build the last-24-hour (hourly) and last-30-day (daily) uptime series for the
    * status bars, from the hourly rollup. Slots are UTC-aligned; a slot with no
    * data is null (rendered as a gap).
    */

@@ -112,32 +112,50 @@ function HoverBars({
   );
 }
 
-function StatusBar({ segments }: { segments: { key: string; uptime: number | null; title: string }[] }) {
-  if (segments.length === 0) {
-    return <div className="h-2.5 rounded-sm bg-white/5" />;
-  }
-  return (
-    <HoverBars
-      barClass="h-2.5"
-      segments={segments.map((s) => ({ key: s.key, uptime: s.uptime, label: s.title }))}
-    />
-  );
+type UptimeRange = '24h' | '7d' | '30d';
+const UPTIME_RANGES: UptimeRange[] = ['24h', '7d', '30d'];
+
+function uptimeLabel(uptime: number | null): string {
+  return uptime === null ? 'no data' : `${uptime}% up`;
 }
 
-// 24h bar chart — uniform-height bars coloured by uptime; detail on hover.
-function HourlyChart({ points }: { points: { start: string; uptime: number | null }[] }) {
-  if (points.length === 0) {
-    return <div className="h-7 rounded-md bg-white/5" />;
+// 24h: one bar per hour. 7d/30d: one bar per day from the 30-day daily series.
+function rangeSegments(m: UptimeMonitor, range: UptimeRange) {
+  if (range === '24h') {
+    return (m.hourly ?? []).map((p) => ({
+      key: p.start,
+      uptime: p.uptime,
+      label: `${new Date(p.start).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit' })} — ${uptimeLabel(p.uptime)}`,
+    }));
   }
+  return (m.daily ?? []).slice(range === '7d' ? -7 : -30).map((d) => ({
+    key: d.date,
+    uptime: d.uptime,
+    label: `${d.date} — ${uptimeLabel(d.uptime)}`,
+  }));
+}
+
+function rangeUptime(m: UptimeMonitor, range: UptimeRange): number | null {
+  if (range === '24h') return m.uptime24h;
+  return range === '7d' ? m.uptime7d : m.uptime30d;
+}
+
+function UptimeChart({ monitor, range }: { monitor: UptimeMonitor; range: UptimeRange }) {
+  const segments = rangeSegments(monitor, range);
+  const pct = rangeUptime(monitor, range);
   return (
-    <HoverBars
-      barClass="h-7"
-      segments={points.map((p) => ({
-        key: p.start,
-        uptime: p.uptime,
-        label: `${new Date(p.start).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit' })} — ${p.uptime === null ? 'no data' : `${p.uptime}% up`}`,
-      }))}
-    />
+    <div className="flex items-center gap-3 min-w-0">
+      <div className="flex-1 min-w-0">
+        {segments.length === 0 ? (
+          <div className="h-7 rounded-md bg-white/5" />
+        ) : (
+          <HoverBars barClass="h-7" segments={segments} />
+        )}
+      </div>
+      <span className="w-14 shrink-0 text-right font-mono text-xs text-white/60">
+        {pct === null ? '—' : `${pct}%`}
+      </span>
+    </div>
   );
 }
 
@@ -152,6 +170,7 @@ export default function UptimePage() {
   const [checkingId, setCheckingId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<UptimeMonitor | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [range, setRange] = useState<UptimeRange>('24h');
 
   const fetchMonitors = useCallback(async () => {
     try {
@@ -278,9 +297,25 @@ export default function UptimePage() {
       {/* Header */}
       <header className="sticky top-0 z-10 header-blur border-b border-white/5 px-4 pl-14 md:px-8 py-4">
         <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold">Uptime Monitors</h1>
-            <p className="text-sm text-white/40">Track uptime and response time for apps on any domain</p>
+          <div className="flex flex-wrap items-center gap-6">
+            <div>
+              <h1 className="text-2xl font-bold">Uptime Monitors</h1>
+              <p className="text-sm text-white/40">Track uptime and response time for apps on any domain</p>
+            </div>
+            <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-white/5 p-1">
+              {UPTIME_RANGES.map((r) => (
+                <button
+                  key={r}
+                  onClick={() => setRange(r)}
+                  className={cn(
+                    'rounded-lg px-3 py-1.5 text-sm transition-all',
+                    range === r ? 'bg-violet-500/20 text-violet-300' : 'text-white/50 hover:text-white',
+                  )}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="flex items-center gap-4">
             <ConnectionStatus />
@@ -319,7 +354,7 @@ export default function UptimePage() {
               <span>Monitor</span>
               <span>Status</span>
               <span>Response</span>
-              <span>Uptime (24h / 7d / 30d)</span>
+              <span>Uptime ({range})</span>
               <span>Last Checked</span>
               <span />
             </div>
@@ -371,20 +406,8 @@ export default function UptimePage() {
                     : <span className="text-white/30">—</span>}
                 </div>
 
-                {/* Uptime windows + status bars */}
-                <div className="space-y-1.5 min-w-0">
-                  <HourlyChart points={monitor.hourly ?? []} />
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] text-white/30 w-5 shrink-0">7d</span>
-                    <StatusBar
-                      segments={(monitor.daily ?? []).map((d) => ({
-                        key: d.date,
-                        uptime: d.uptime,
-                        title: `${d.date} — ${d.uptime === null ? 'no data' : `${d.uptime}% up`}`,
-                      }))}
-                    />
-                  </div>
-                </div>
+                {/* Uptime for the selected range */}
+                <UptimeChart monitor={monitor} range={range} />
 
                 {/* Last checked */}
                 <div className="text-sm text-white/40">
