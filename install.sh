@@ -52,9 +52,10 @@ set_env_var() {
   fi
 }
 
-# Return 0 if TCP port is free, 1 if in use
+# Return 0 if TCP port is free, 1 if in use or reserved for another service
 is_port_free() {
   local port=$1
+  [ "$port" = "${RESERVED_PORT:-}" ] && return 1
   if command -v ss &> /dev/null; then
     ! ss -ltnH "sport = :$port" 2>/dev/null | grep -q .
   elif command -v lsof &> /dev/null; then
@@ -62,6 +63,11 @@ is_port_free() {
   else
     ! (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null
   fi
+}
+
+# Host port a running container of this stack already publishes, empty if none
+published_port() {
+  docker port "$1" "$2/tcp" 2>/dev/null | head -1 | sed 's/.*://'
 }
 
 # Find the first free port at or above the given start
@@ -292,8 +298,10 @@ resolve_ports() {
   step "Resolving service ports"
 
   local api_port dash_port
-  api_port=$(pick_port "$(get_env_var API_PORT)" 3005 "API_PORT")
-  dash_port=$(pick_port "$(get_env_var DASH_PORT)" 3006 "DASH_PORT")
+  api_port=$(pick_port "$(get_env_var API_PORT)" 3005 "API_PORT" \
+    "$(published_port server-monitor_backend 3005)")
+  dash_port=$(RESERVED_PORT=$api_port pick_port "$(get_env_var DASH_PORT)" 3006 "DASH_PORT" \
+    "$(published_port server-monitor_frontend 3006)")
 
   set_env_var API_PORT "$api_port"
   set_env_var DASH_PORT "$dash_port"
@@ -333,18 +341,19 @@ detect_pm2_home() {
   fi
 }
 
-# pick_port <current> <default> <name>
+# pick_port <current> <default> <name> [own]
 # Resolves "auto"/empty to the first free port; validates explicit values and
-# reassigns to the next free port if the requested one is taken.
+# reassigns to the next free port if the requested one is taken. <own> is the
+# port this stack's container already holds: on a re-run it is ours to keep.
 pick_port() {
-  local current=$1 default=$2 name=$3 port
+  local current=$1 default=$2 name=$3 own=${4:-} port
 
   if [ -z "$current" ] || [ "$current" = "auto" ]; then
     port=$(find_free_port "$default")
     info "$name auto-assigned to $port" >&2
   elif ! [[ "$current" =~ ^[0-9]+$ ]] || [ "$current" -lt 1 ] || [ "$current" -gt 65535 ]; then
     error "$name invalid: '$current' (must be 1-65535 or 'auto')"
-  elif is_port_free "$current"; then
+  elif [ "$current" != "${RESERVED_PORT:-}" ] && { [ "$current" = "$own" ] || is_port_free "$current"; }; then
     port=$current
   else
     port=$(find_free_port "$((current + 1))")
